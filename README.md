@@ -1,264 +1,176 @@
-# 📦 Project Setup
+# Module 13: JWT Login & Registration with Client-Side Validation & Playwright E2E
+
+Full-stack FastAPI web application implementing JWT-based user authentication (`/auth/register`, `/auth/login`, `/auth/token`), responsive Tailwind CSS front-end forms (`/register` and `/login`) with client-side validation and `localStorage` token management, end-to-end browser testing with Playwright, and an automated GitHub Actions CI/CD pipeline with Trivy security scanning and multi-architecture Docker Hub deployment.
+
+- **GitHub Repository:** [https://github.com/venki2005/module13_is601_assignment](https://github.com/venki2005/module13_is601_assignment)
+- **Docker Hub Repository:** [https://hub.docker.com/r/venki2005/module13_is601_assignment](https://hub.docker.com/r/venki2005/module13_is601_assignment)
 
 ---
 
-# 🧩 1. Install Homebrew (Mac Only)
+## Architecture & Project Structure
 
-> Skip this step if you're on Windows.
-
-Homebrew is a package manager for macOS.  
-You’ll use it to easily install Git, Python, Docker, etc.
-
-**Install Homebrew:**
-
-```bash
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-```
-
-**Verify Homebrew:**
-
-```bash
-brew --version
-```
-
-If you see a version number, you're good to go.
-
----
-
-# 🧩 2. Install and Configure Git
-
-## Install Git
-
-- **MacOS (using Homebrew)**
-
-```bash
-brew install git
-```
-
-- **Windows**
-
-Download and install [Git for Windows](https://git-scm.com/download/win).  
-Accept the default options during installation.
-
-**Verify Git:**
-
-```bash
-git --version
-```
-
----
-
-## Configure Git Globals
-
-Set your name and email so Git tracks your commits properly:
-
-```bash
-git config --global user.name "Your Name"
-git config --global user.email "your_email@example.com"
-```
-
-Confirm the settings:
-
-```bash
-git config --list
+```text
+module13_is601_assignment/
+├── .github/workflows/test.yml      # GitHub Actions CI/CD (Postgres + pytest + Playwright + Trivy + Docker Hub)
+├── app/
+│   ├── auth/
+│   │   ├── dependencies.py         # JWT Bearer dependency & active user validation
+│   │   ├── jwt.py                  # Password hashing (bcrypt) & JWT token creation/decoding
+│   │   └── redis.py                # Token blacklist utilities
+│   ├── core/config.py              # Application settings & environment variables
+│   ├── models/
+│   │   ├── calculation.py          # Polymorphic SQLAlchemy Calculation models
+│   │   └── user.py                 # SQLAlchemy User model (register, authenticate, verify_token)
+│   ├── schemas/
+│   │   ├── calculation.py          # Pydantic schemas for BREAD calculation endpoints
+│   │   ├── token.py                # Pydantic TokenResponse & TokenType schemas
+│   │   └── user.py                 # Pydantic v2 UserCreate, UserLogin, UserResponse schemas
+│   ├── database.py                 # SQLAlchemy engine & session management
+│   ├── database_init.py            # Database table initialization script
+│   └── main.py                     # FastAPI routes (web pages, /auth/*, /calculations/*)
+├── templates/
+│   ├── layout.html                 # Base Jinja2 + Tailwind CSS layout
+│   ├── index.html                  # Landing page
+│   ├── register.html               # Registration form with client-side validation
+│   ├── login.html                  # Login form with client-side validation & localStorage JWT storage
+│   └── dashboard.html              # Authenticated user dashboard
+├── tests/
+│   ├── unit/                       # Unit tests
+│   ├── integration/                # PostgreSQL & SQLAlchemy integration tests
+│   └── e2e/
+│       ├── test_auth_e2e.py        # Playwright E2E UI tests (positive & negative auth flows)
+│       └── test_fastapi_calculator.py # End-to-end API & BREAD calculation tests
+├── .trivyignore                    # Trivy CVE suppression policy for transitive dependencies
+├── docker-compose.yml              # Multi-container setup (FastAPI web, PostgreSQL 17, pgAdmin)
+├── Dockerfile                      # Production Python 3.10-slim non-root container image
+├── requirements.txt                # Pinned Python dependencies
+└── REFLECTION.md                   # Module 13 development & testing reflection
 ```
 
 ---
 
-## Generate SSH Keys and Connect to GitHub
+## Core Features Implemented
 
-> Only do this once per machine.
+1. **JWT Authentication Endpoints (`app/main.py`, `app/schemas/user.py`, `app/models/user.py`):**
+   - `POST /auth/register`: Validates `first_name`, `last_name`, `username`, `email`, `password`, and `confirm_password` via Pydantic v2 (`UserCreate`), enforces strong password rules (minimum 8 characters, uppercase, lowercase, digit, and special character), checks for duplicate usernames/emails (`400 Bad Request`), hashes passwords with `bcrypt`, and persists the user (`201 Created`).
+   - `POST /auth/login`: Authenticates username or email credentials against stored `bcrypt` hashes, returning signed JWT `access_token` and `refresh_token` payloads (`200 OK`) or `401 Unauthorized` on invalid credentials.
+   - `POST /auth/token`: OAuth2 form-compatible login endpoint for Swagger UI (`/docs`).
 
-1. Generate a new SSH key:
+2. **Front-End Pages & Client-Side Validation (`templates/register.html`, `templates/login.html`):**
+   - **Registration (`/register`):** Validates username length (`>= 3`), email format, password complexity, and password confirmation matching in JavaScript prior to submission. Displays styled `#errorAlert` or `#successAlert` banners and redirects to `/login` upon registration.
+   - **Login (`/login`):** Validates required credentials client-side, submits JSON to `/auth/login`, stores `access_token`, `refresh_token`, `token_expires`, `user_id`, and `username` in browser `localStorage`, and redirects to `/dashboard`.
 
-```bash
-ssh-keygen -t ed25519 -C "your_email@example.com"
-```
+3. **Playwright End-to-End Testing (`tests/e2e/test_auth_e2e.py`):**
+   - **Positive Registration & Login:** Registers a unique user via `/register`, verifies the `201` response and success alert, follows the redirect to `/login`, logs in, verifies the `200` response, and confirms `access_token` is stored in `localStorage`.
+   - **Negative Short Password Registration:** Submits a short password (`Short1!`) on `/register` and verifies the UI displays the client-side password validation error in `#errorAlert`.
+   - **Negative Invalid Credentials Login:** Attempts login with an incorrect password on `/login` and asserts both the `401 Unauthorized` server response and the `#errorAlert` error message.
 
-(Press Enter at all prompts.)
-
-2. Start the SSH agent:
-
-```bash
-eval "$(ssh-agent -s)"
-```
-
-3. Add the SSH private key to the agent:
-
-```bash
-ssh-add ~/.ssh/id_ed25519
-```
-
-4. Copy your SSH public key:
-
-- **Mac/Linux:**
-
-```bash
-cat ~/.ssh/id_ed25519.pub | pbcopy
-```
-
-- **Windows (Git Bash):**
-
-```bash
-cat ~/.ssh/id_ed25519.pub | clip
-```
-
-5. Add the key to your GitHub account:
-   - Go to [GitHub SSH Settings](https://github.com/settings/keys)
-   - Click **New SSH Key**, paste the key, save.
-
-6. Test the connection:
-
-```bash
-ssh -T git@github.com
-```
-
-You should see a success message.
+4. **CI/CD Pipeline & Security Scanning (`.github/workflows/test.yml`):**
+   - Runs automatically on every push and pull request to `main` on `ubuntu-24.04`.
+   - Spins up a `postgres:17` service container, installs dependencies and Playwright Chromium, and runs `pytest tests/unit/`, `pytest tests/integration/`, and `pytest tests/e2e/`.
+   - Builds the Docker image, runs an Aqua Trivy vulnerability scan (`CRITICAL` and `HIGH` severity), and pushes multi-architecture images (`linux/amd64`, `linux/arm64`) to `venki2005/module13_is601_assignment:latest` on Docker Hub.
 
 ---
 
-# 🧩 3. Clone the Repository
+## Prerequisites
 
-Now you can safely clone the course project:
-
-```bash
-git clone <repository-url>
-cd <repository-directory>
-```
+- **Git** (with SSH configured for GitHub)
+- **Python 3.10+** (or Conda)
+- **Docker & Docker Compose** (Docker Desktop for Mac/Windows or Docker Engine for Linux)
 
 ---
 
-# 🛠️ 4. Install Python 3.10+
+## Running the Application & Front-End
 
-## Install Python
+### Option 1: Run with Docker Compose (Recommended)
 
-- **MacOS (Homebrew)**
+1. **Clone the repository:**
+
+   ```bash
+   git clone git@github.com:venki2005/module13_is601_assignment.git
+   cd module13_is601_assignment
+   ```
+
+2. **Build and start all containers (`web`, `db`, and `pgadmin`):**
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+3. **Verify the application is healthy:**
+
+   ```bash
+   curl http://127.0.0.1:8000/health
+   ```
+
+4. **Open the front-end pages in your browser:**
+   - **Home Page:** [http://127.0.0.1:8000/](http://127.0.0.1:8000/)
+   - **Registration Page:** [http://127.0.0.1:8000/register](http://127.0.0.1:8000/register)
+   - **Login Page:** [http://127.0.0.1:8000/login](http://127.0.0.1:8000/login)
+   - **Dashboard Page:** [http://127.0.0.1:8000/dashboard](http://127.0.0.1:8000/dashboard)
+   - **Interactive API Docs (Swagger):** [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
+   - **pgAdmin Database UI:** [http://127.0.0.1:5050](http://127.0.0.1:5050) (`admin@example.com` / `admin`)
+
+5. **Stop the containers when finished:**
+   ```bash
+   docker compose down
+   ```
+
+### Option 2: Pull and Run Directly from Docker Hub
+
+You can pull the pre-built multi-architecture image directly from Docker Hub:
 
 ```bash
-brew install python
-```
-
-- **Windows**
-
-Download and install [Python for Windows](https://www.python.org/downloads/).  
-✅ Make sure you **check the box** `Add Python to PATH` during setup.
-
-**Verify Python:**
-
-```bash
-python3 --version
-```
-or
-```bash
-python --version
+docker pull venki2005/module13_is601_assignment:latest
 ```
 
 ---
 
-## Create and Activate a Virtual Environment
+## Running Unit, Integration, and Playwright E2E Tests
 
-(Optional but recommended)
+1. **Ensure PostgreSQL is running** (e.g., via Docker Compose):
 
-```bash
-python3 -m venv venv
-source venv/bin/activate   # Mac/Linux
-venv\Scripts\activate.bat  # Windows
-```
+   ```bash
+   docker compose up -d db
+   ```
 
-### Install Required Packages
+2. **Create and activate a Python 3.10+ virtual environment and install dependencies:**
 
-```bash
-pip install -r requirements.txt
-```
+   ```bash
+   python3 -m venv venv
+   source venv/bin/activate        # macOS/Linux
+   # venv\Scripts\activate.bat     # Windows
 
----
+   pip install --upgrade pip
+   pip install -r requirements.txt
+   playwright install chromium
+   ```
 
-# 🐳 5. (Optional) Docker Setup
+3. **Set database environment variables and run the test suites:**
 
-> Skip if Docker isn't used in this module.
+   ```bash
+   export DATABASE_URL="postgresql://postgres:postgres@localhost:5432/fastapi_db"
+   export TEST_DATABASE_URL="postgresql://postgres:postgres@localhost:5432/fastapi_test_db"
 
-## Install Docker
+   # Run unit tests with coverage
+   pytest tests/unit/ --cov=app
 
-- [Install Docker Desktop for Mac](https://www.docker.com/products/docker-desktop/)
-- [Install Docker Desktop for Windows](https://www.docker.com/products/docker-desktop/)
+   # Run database & authentication integration tests
+   pytest tests/integration/
 
-## Build Docker Image
+   # Run Playwright E2E tests (headless)
+   pytest tests/e2e/ -v
+   ```
 
-```bash
-docker build -t <image-name> .
-```
-
-## Run Docker Container
-
-```bash
-docker run -it --rm <image-name>
-```
-
----
-
-# 🚀 6. Running the Project
-
-- **Without Docker**:
-
-```bash
-python main.py
-```
-
-(or update this if the main script is different.)
-
-- **With Docker**:
-
-```bash
-docker run -it --rm <image-name>
-```
+4. **Run Playwright E2E tests in headed browser mode (optional visual debugging):**
+   ```bash
+   pytest tests/e2e/ -v --headed --slowmo 300
+   ```
 
 ---
 
-# 📝 7. Submission Instructions
+## Submission & Grading Artifacts
 
-After finishing your work:
-
-```bash
-git add .
-git commit -m "Complete Module X"
-git push origin main
-```
-
-Then submit the GitHub repository link as instructed.
-
----
-
-# 🔥 Useful Commands Cheat Sheet
-
-| Action                         | Command                                          |
-| ------------------------------- | ------------------------------------------------ |
-| Install Homebrew (Mac)          | `/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"` |
-| Install Git                     | `brew install git` or Git for Windows installer |
-| Configure Git Global Username  | `git config --global user.name "Your Name"`      |
-| Configure Git Global Email     | `git config --global user.email "you@example.com"` |
-| Clone Repository                | `git clone <repo-url>`                          |
-| Create Virtual Environment     | `python3 -m venv venv`                           |
-| Activate Virtual Environment   | `source venv/bin/activate` / `venv\Scripts\activate.bat` |
-| Install Python Packages        | `pip install -r requirements.txt`               |
-| Build Docker Image              | `docker build -t <image-name> .`                |
-| Run Docker Container            | `docker run -it --rm <image-name>`               |
-| Push Code to GitHub             | `git add . && git commit -m "message" && git push` |
-
----
-
-# 📋 Notes
-
-- Install **Homebrew** first on Mac.
-- Install and configure **Git** and **SSH** before cloning.
-- Use **Python 3.10+** and **virtual environments** for Python projects.
-- **Docker** is optional depending on the project.
-
----
-
-# 📎 Quick Links
-
-- [Homebrew](https://brew.sh/)
-- [Git Downloads](https://git-scm.com/downloads)
-- [Python Downloads](https://www.python.org/downloads/)
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/)
-- [GitHub SSH Setup Guide](https://docs.github.com/en/authentication/connecting-to-github-with-ssh)
+- **GitHub Repository:** [https://github.com/venki2005/module13_is601_assignment](https://github.com/venki2005/module13_is601_assignment)
+- **Docker Hub Image:** [https://hub.docker.com/r/venki2005/module13_is601_assignment](https://hub.docker.com/r/venki2005/module13_is601_assignment)
+- **Reflection Document:** See `REFLECTION.md` in the root of this repository for key development insights, validation synchronization, and CI/CD troubleshooting takeaways.
