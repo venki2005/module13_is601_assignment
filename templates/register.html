@@ -105,11 +105,13 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // Helper function to validate password strength
+   
     function isValidPassword(password) {
-        return password.length >= 8 && // at least 8 characters
-               /[A-Z]/.test(password) && // at least one uppercase
-               /[a-z]/.test(password) && // at least one lowercase
-               /[0-9]/.test(password); // at least one number
+        return password.length >= 8 &&
+               /[A-Z]/.test(password) &&
+               /[a-z]/.test(password) &&
+               /[0-9]/.test(password) &&
+               /[!@#$%^&*()_+\-=\[\]{}|;:,.<>?]/.test(password);
     }
 
     form.addEventListener('submit', async function(e) {
@@ -162,7 +164,10 @@ document.addEventListener('DOMContentLoaded', function() {
             const data = await response.json();
 
             if (!response.ok) {
-                throw new Error(data.detail || 'Registration failed');
+                const detailMsg = Array.isArray(data.detail)
+                    ? data.detail.map(err => err.msg).join(', ')
+                    : (data.detail || 'Registration failed');
+                throw new Error(detailMsg);
             }
 
             // Show success message
